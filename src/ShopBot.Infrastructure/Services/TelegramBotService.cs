@@ -68,6 +68,51 @@ public class TelegramBotService : ITelegramBotService
         await SendRequestAsync("sendPhoto", payload);
     }
 
+    public async Task SendPhotoAsync(long chatId, Stream photoStream, string fileName, string? caption = null, object? replyMarkup = null)
+    {
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            
+            content.Add(new StringContent(chatId.ToString()), "chat_id");
+            content.Add(new StringContent("HTML"), "parse_mode");
+            
+            if (!string.IsNullOrWhiteSpace(caption))
+            {
+                content.Add(new StringContent(caption), "caption");
+            }
+
+            if (replyMarkup != null)
+            {
+                var replyMarkupJson = System.Text.Json.JsonSerializer.Serialize(replyMarkup, _jsonOptions);
+                content.Add(new StringContent(replyMarkupJson), "reply_markup");
+            }
+
+            var streamContent = new StreamContent(photoStream);
+            streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+            content.Add(streamContent, "photo", fileName);
+
+            _logger.LogDebug("Sending photo from stream to Telegram API");
+            
+            var response = await _httpClient.PostAsync($"{_baseUrl}/sendPhoto", content);
+            
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                _logger.LogError("Telegram API photo upload failed. Status: {StatusCode}, Response: {ErrorContent}", 
+                    response.StatusCode, errorContent);
+            }
+            else
+            {
+                _logger.LogDebug("Telegram API photo upload successful");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Exception occurred while sending photo from stream to Telegram API");
+        }
+    }
+
     public async Task SendDocumentAsync(long chatId, string documentUrl, string? caption = null)
     {
         var payload = new Dictionary<string, object?>

@@ -217,3 +217,4 @@ ShopBot/
 - Repository pattern برای data access
 - Entity Framework Core برای ORM
 
+

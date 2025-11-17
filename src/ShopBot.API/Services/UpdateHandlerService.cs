@@ -18,6 +18,7 @@ public class UpdateHandlerService
     private readonly ITelegramBotService _telegramService;
     private readonly IWooCommerceClient _wooClient;
     private readonly WooCommerceSettings _wooSettings;
+    private readonly ImageCollageService _imageCollageService;
 
     public UpdateHandlerService(
         ITelegramBotClient botClient,
@@ -25,7 +26,8 @@ public class UpdateHandlerService
         ILogger<UpdateHandlerService> logger,
         ITelegramBotService telegramService,
         IWooCommerceClient wooClient,
-        WooCommerceSettings wooSettings)
+        WooCommerceSettings wooSettings,
+        ImageCollageService imageCollageService)
     {
         _botClient = botClient;
         _mediator = mediator;
@@ -33,6 +35,7 @@ public class UpdateHandlerService
         _telegramService = telegramService;
         _wooClient = wooClient;
         _wooSettings = wooSettings;
+        _imageCollageService = imageCollageService;
     }
 
     public async Task HandleUpdateAsync(Update update, CancellationToken cancellationToken)
@@ -364,16 +367,48 @@ public class UpdateHandlerService
             return;
         }
 
+        // Create and send product collage first
+        try 
+        {
+            var imageUrls = products
+                .Where(p => p.Images != null && p.Images.Count > 0)
+                .Select(p => p.Images.FirstOrDefault()?.Src)
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Cast<string>()
+                .ToList();
+
+            if (imageUrls.Count > 0)
+            {
+                using var collageStream = await _imageCollageService.CreateProductCollageAsync(imageUrls, cancellationToken);
+                if (collageStream != null)
+                {
+                    await _telegramService.SendPhotoAsync(chatId, collageStream, "products_collage.jpg", "📱 محصولات این دسته‌بندی");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to create product collage for category {CategoryId}", categoryId);
+        }
+
+        // Then create and send product buttons
         var buttons = new List<List<Dictionary<string, string>>>();
         foreach (var p in products)
         {
             var hasImage = !string.IsNullOrWhiteSpace(p.Images?.FirstOrDefault()?.Src);
             var icon = hasImage ? "🖼️" : "📦";
             var price = string.IsNullOrWhiteSpace(p.Sale_Price) ? p.Price : p.Sale_Price;
-            var pricePart = string.IsNullOrWhiteSpace(price) ? string.Empty : $" | 💵 {price}";
+            long num;
+            var formattedPrice = long.TryParse(price, out num)
+                ? num.ToString("N0")        
+                : price;                    
+
+            var pricePart = string.IsNullOrWhiteSpace(price)
+                ? string.Empty
+                : $" | 💵 {formattedPrice}";
             buttons.Add(new List<Dictionary<string, string>>
             {
-                new() { ["text"] = $"{icon} {p.Name}{pricePart}", ["callback_data"] = $"prod:{p.Id}:{categoryId}:p{page}" }
+                new() { ["text"] = $" {p.Name}{pricePart}", ["callback_data"] = $"prod:{p.Id}:{categoryId}:p{page}" }
             });
         }
 

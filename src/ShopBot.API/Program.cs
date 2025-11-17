@@ -74,6 +74,8 @@ builder.Services.AddMediatR(cfg => {
 
 // Configure services
 builder.Services.AddScoped<UpdateHandlerService>();
+builder.Services.AddHttpClient<ImageCollageService>();
+builder.Services.AddScoped<ImageCollageService>();
 
 // Add CORS
 builder.Services.AddCors(options =>
